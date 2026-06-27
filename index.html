@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attendance Ledger — Track, Predict, Stay Eligible</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="style.css">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+
+<body>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<div class="container">
+
+    <header>
+        <div class="header-text">
+            <span class="eyebrow">Academic Year 2025–26</span>
+            <h1>📚 Attendance Ledger</h1>
+            <p class="header-sub">Track classes, hold your streak, stay exam-eligible.</p>
+        </div>
+        <div class="header-controls">
+            <button id="themeBtn" class="ghost" onclick="App.toggleTheme()">🌙 Dark Mode</button>
+        </div>
+    </header>
+
+    <!-- Semester tabs -->
+    <div class="semester-bar" id="semesterBar"></div>
+
+    <!-- Student Profile -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Student Profile</h2>
+        </div>
+        <div class="grid">
+            <div class="field">
+                <label class="field-label" for="studentName">Full name</label>
+                <input type="text" id="studentName" placeholder="e.g. Ananya Sharma">
+            </div>
+            <div class="field">
+                <label class="field-label" for="rollNumber">Roll number</label>
+                <input type="text" id="rollNumber" placeholder="e.g. 21CS045">
+            </div>
+            <div class="field">
+                <label class="field-label" for="branch">Branch</label>
+                <input type="text" id="branch" placeholder="e.g. Computer Science">
+            </div>
+            <div class="field">
+                <label class="field-label" for="semesterLabel">Current semester label</label>
+                <input type="text" id="semesterLabel" placeholder="e.g. Semester 5">
+            </div>
+        </div>
+    </section>
+
+    <!-- Add Subject -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Add Subject</h2>
+        </div>
+        <p class="card-sub">Each subject can have its own eligibility threshold — useful if a lab needs 65% but theory needs 75%.</p>
+        <div class="grid">
+            <div class="field">
+                <label class="field-label" for="subjectName">Subject name</label>
+                <input type="text" id="subjectName" placeholder="e.g. Data Structures">
+                <span class="field-error" id="err-subjectName">Enter a subject name</span>
+            </div>
+            <div class="field">
+                <label class="field-label" for="attendedClasses">Attended classes</label>
+                <input type="number" id="attendedClasses" placeholder="0" min="0">
+                <span class="field-error" id="err-attendedClasses"></span>
+            </div>
+            <div class="field">
+                <label class="field-label" for="totalClasses">Total classes held</label>
+                <input type="number" id="totalClasses" placeholder="0" min="0">
+                <span class="field-error" id="err-totalClasses"></span>
+            </div>
+            <div class="field">
+                <label class="field-label" for="subjectThreshold">Required %</label>
+                <input type="number" id="subjectThreshold" placeholder="75" min="0" max="100">
+            </div>
+        </div>
+        <div class="btn-row">
+            <button onclick="App.addSubject()">Add Subject</button>
+            <button class="danger" onclick="App.confirmClearAll()">Clear All Subjects</button>
+        </div>
+    </section>
+
+    <!-- Subjects -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Subjects</h2>
+        </div>
+        <div class="subject-toolbar">
+            <input type="text" id="subjectSearch" placeholder="Search subjects…" oninput="App.renderSubjects()">
+            <select id="subjectSort" onchange="App.renderSubjects()">
+                <option value="recent">Sort: Recently added</option>
+                <option value="name">Sort: Name (A–Z)</option>
+                <option value="lowest">Sort: Lowest %</option>
+                <option value="highest">Sort: Highest %</option>
+            </select>
+        </div>
+        <div id="subjectsContainer"></div>
+    </section>
+
+    <!-- Daily Calendar -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Daily Attendance Calendar</h2>
+        </div>
+        <p class="card-sub">Pick a subject, then tap a date to mark it present or absent. This feeds your streak and overall %.</p>
+
+        <div class="field" style="max-width:280px;margin-bottom:16px;">
+            <label class="field-label" for="calendarSubjectSelect">Subject</label>
+            <select id="calendarSubjectSelect" onchange="App.renderCalendar()"></select>
+        </div>
+
+        <div class="calendar-wrap">
+            <div class="calendar-grid-area">
+                <div class="calendar-controls">
+                    <div class="calendar-nav">
+                        <button onclick="App.shiftCalendarMonth(-1)">‹</button>
+                        <button onclick="App.shiftCalendarMonth(1)">›</button>
+                    </div>
+                    <span class="month-label" id="calendarMonthLabel"></span>
+                    <button class="small ghost" onclick="App.jumpToToday()">Today</button>
+                </div>
+                <div class="calendar-grid" id="calendarGrid"></div>
+                <div class="calendar-legend">
+                    <span><span class="legend-dot" style="background:var(--safe)"></span>Present</span>
+                    <span><span class="legend-dot" style="background:var(--warn)"></span>Absent</span>
+                    <span><span class="legend-dot" style="background:var(--hairline)"></span>Not marked</span>
+                </div>
+            </div>
+            <div class="streak-panel">
+                <div class="streak-card">
+                    <div class="flame">🔥</div>
+                    <div class="streak-num" id="currentStreak">0</div>
+                    <div class="streak-cap">Current streak</div>
+                </div>
+                <div class="streak-card">
+                    <div class="flame">🏅</div>
+                    <div class="streak-num" id="bestStreak">0</div>
+                    <div class="streak-cap">Best streak</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Prediction -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Attendance Predictor</h2>
+        </div>
+        <p class="card-sub">If you attend every upcoming class, where does your overall % land?</p>
+        <div class="grid">
+            <div class="field">
+                <label class="field-label" for="futureClasses">Upcoming classes (all attended)</label>
+                <input type="number" id="futureClasses" placeholder="e.g. 10" min="1">
+            </div>
+        </div>
+        <button onclick="App.predictAttendance()">Predict</button>
+        <div id="predictionResult"></div>
+    </section>
+
+    <!-- What If -->
+    <section class="card">
+        <div class="card-head">
+            <h2>What-If Simulator</h2>
+        </div>
+        <p class="card-sub">See the damage before you skip.</p>
+        <div class="grid">
+            <div class="field">
+                <label class="field-label" for="missedClasses">Classes you're considering missing</label>
+                <input type="number" id="missedClasses" placeholder="e.g. 3" min="1">
+            </div>
+        </div>
+        <button onclick="App.simulateMiss()">Simulate</button>
+        <div id="simulationResult"></div>
+    </section>
+
+    <!-- Dashboard -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Dashboard</h2>
+        </div>
+        <div class="stat-row" id="quickStats"></div>
+        <button onclick="App.calculateAttendance()">Recalculate</button>
+        <div id="overallAttendance"></div>
+        <div id="smartSuggestions"></div>
+        <div id="badges"></div>
+    </section>
+
+    <!-- Chart -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Attendance Chart</h2>
+        </div>
+        <canvas id="attendanceChart" height="110"></canvas>
+    </section>
+
+    <!-- Import Export -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Backup & Restore</h2>
+        </div>
+        <p class="card-sub">Export everything as a JSON file, or restore from a previous backup.</p>
+        <div class="btn-row">
+            <button onclick="App.exportData()">⬇ Export Backup</button>
+            <button class="ghost" onclick="document.getElementById('importFile').click()">⬆ Import Backup</button>
+        </div>
+        <input type="file" id="importFile" accept=".json" style="display:none">
+    </section>
+
+    <!-- PDF -->
+    <section class="card">
+        <div class="card-head">
+            <h2>Reports</h2>
+        </div>
+        <p class="card-sub">Generate a printable attendance report for the active semester.</p>
+        <button onclick="App.generatePDF()">📄 Download PDF Report</button>
+    </section>
+
+    <footer>Stored locally on this device · Nothing leaves your browser</footer>
+
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalOverlay">
+    <div class="modal-box" id="modalBox"></div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
